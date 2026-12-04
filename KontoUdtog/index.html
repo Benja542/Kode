@@ -119,9 +119,9 @@ body.over{outline:6px dashed var(--red);outline-offset:-6px}
   <div class="cats" id="cats"></div>
   <div class="row" style="margin:10px 0 30px"><input id="newCat" placeholder="Ny kategori"><button id="addCat">Tilføj</button></div>
   <h2>Regler</h2>
-  <p class="mut" style="margin-top:-6px">Første match vinder. Mønster er tekst (ingen forskel på store/små bogstaver) eller regex som <code>/^løn/</code>. Manuelle kategoriseringer (nedenfor) går forud for reglerne.</p>
+  <p class="mut" style="margin-top:-6px">Første match vinder. Gemmes automatisk, mens du skriver. Mønster er tekst (ingen forskel på store/små bogstaver) eller regex som <code>/^løn/</code>. Manuelle kategoriseringer (nedenfor) går forud for reglerne.</p>
   <div id="rules"></div>
-  <div class="row" style="margin-top:10px"><button id="addRule">Ny regel</button><button class="pri" id="saveRules">Gem regler</button><span class="mut" id="ruleMsg"></span></div>
+  <div class="row" style="margin-top:10px"><button id="addRule">Ny regel</button><span class="mut" id="ruleMsg">Ændringer gemmes automatisk.</span></div>
   <details style="margin-top:16px"><summary><b>Tilføj flere regler på én gang</b></summary>
     <p class="mut">Én regel pr. linje: <code>Kategori: mønster</code>. Fx <code>Transport: /\b(dsb|rejsekort)\b/</code> eller <code>Dagligvarer: netto</code>. Ukendte kategorier oprettes.</p>
     <textarea id="bulk" rows="6" style="width:100%;font:14px/1.4 ui-monospace,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit"></textarea>
@@ -421,17 +421,25 @@ $('#addCat').addEventListener('click',()=>{const n=$('#newCat').value.trim();if(
 $('#learned').addEventListener('change',e=>{const k=e.target.dataset.lk;if(k==null)return;S.learned[k]=e.target.value;saveSettings()});
 $('#learned').addEventListener('click',e=>{const k=e.target.dataset.ld;if(k==null)return;delete S.learned[k];saveSettings();rRules()});
 $('#rules').addEventListener('input',e=>{const i=e.target.dataset.ri;if(i==null)return;const r=draft[+i];r[e.target.dataset.k]=e.target.value;
-  if(e.target.dataset.k==='p'){delete r.v;const m=ruleTest(r.p);e.target.classList.toggle('bad',!!m.bad);$('#rc'+i).innerHTML=ruleInfo(r,m)}});
-$('#rules').addEventListener('change',e=>{const i=e.target.dataset.ri;if(i!=null&&e.target.dataset.k==='c'){draft[+i].c=e.target.value;delete draft[+i].v}});
+  if(e.target.dataset.k==='p'){delete r.v;const m=ruleTest(r.p);e.target.classList.toggle('bad',!!m.bad);$('#rc'+i).innerHTML=ruleInfo(r,m);soon()}});
+$('#rules').addEventListener('change',e=>{const i=e.target.dataset.ri;if(i!=null&&e.target.dataset.k==='c'){draft[+i].c=e.target.value;delete draft[+i].v;commitRules()}});
 $('#bulkAdd').addEventListener('click',()=>{const L=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean);const add=[],bad=[];
   for(const l of L){const k=l.indexOf(':');if(k<1){bad.push(l);continue}const c=l.slice(0,k).trim(),p=l.slice(k+1).trim();if(!p||ruleTest(p).bad){bad.push(l);continue}add.push({c,p})}
   for(const{c}of add)if(!S.cats.some(x=>x.n===c))S.cats.splice(S.cats.length-1,0,{n:c,inc:false,col:'#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0'),b:0});
   const have=new Set(S.rules.map(r=>r.c+'|'+r.p));const nw=add.filter(r=>!have.has(r.c+'|'+r.p));
   S.rules=[...nw,...S.rules];draft=null;compile();if(nw.length)saveSettings();$('#bulk').value=bad.join('\n');
   $('#bulkMsg').textContent=`${nw.length} tilføjet`+(add.length-nw.length?`, ${add.length-nw.length} fandtes i forvejen`:'')+(bad.length?`, ${bad.length} ugyldige (står tilbage i feltet)`:'');rRules()});
-$('#rules').addEventListener('click',e=>{const i=e.target.dataset.rd;if(i!=null){draft.splice(+i,1);rRules()}});
+$('#rules').addEventListener('click',e=>{const i=e.target.dataset.rd;if(i!=null){draft.splice(+i,1);commitRules();rRules()}});
 $('#addRule').addEventListener('click',()=>{draft.unshift({c:S.cats[0].n,p:''});rRules();$('#rules input').focus()});
-$('#saveRules').addEventListener('click',e=>{if(draft.some(r=>ruleTest(r.p).bad)){$('#ruleMsg').textContent='Ret ugyldige regex først';return}$('#ruleMsg').textContent='';S.rules=draft.filter(r=>r.p.trim());draft=null;compile();saveSettings();rRules();e.target.textContent='Gemt ✓';setTimeout(()=>e.target.textContent='Gem regler',1500)});
+let rt;
+function commitRules(){clearTimeout(rt);if(!draft)return;
+  if(draft.some(r=>ruleTest(r.p).bad)){$('#ruleMsg').innerHTML='<span class="neg">Ugyldig regex – ændringen er ikke gemt</span>';return}
+  const next=draft.filter(r=>r.p.trim());const k=x=>x.map(r=>r.c+'|'+r.p).join('\n');if(k(next)===k(S.rules))return;
+  S.rules=next;compile();saveSettings();
+  draft.forEach((r,i)=>{const el=$('#rc'+i);if(el&&r.p.trim())el.innerHTML=ruleInfo(r,ruleTest(r.p))});
+  $('#ruleMsg').textContent='Gemt automatisk · v'+S.ver;if(sel.v==='regler')rVers()}
+const soon=()=>{clearTimeout(rt);rt=setTimeout(commitRules,1000)};
+$('#rules').addEventListener('focusout',e=>{if(e.target.dataset.k==='p')commitRules()});
 
 $('#wipe').addEventListener('click',()=>$('#wipeQ').hidden=false);
 $('#wipeN').addEventListener('click',()=>$('#wipeQ').hidden=true);
