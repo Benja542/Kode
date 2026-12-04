@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kontoregnskab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rolig, præcis, et værktøj til egen økonomi
+   IDEA: metrokort – hver kategori er en linje med sin farve
+   PICTURE: budget-linjer (faktisk vs. budget) øverst i oversigten
+   COLOUR+TYPE: hvid/nat, rød-blå-amber-grøn linjefarver; Figtree 800/400
+   LAYOUT: værktøjet først: import-bjælke, faner, indhold */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#eef0f3);--mut:light-dark(#5d6470,#9aa3ae);--line:light-dark(#e4e6ea,#262b33);--card:light-dark(#f6f7f9,#161a21);--red:#e6261f;--blue:#0a5cff;--amb:#ffb400;--grn:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:800}
+h2{font-size:22px;margin:0 0 12px;font-weight:800}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--ink);background:transparent;cursor:pointer;font-weight:600}
+button.pri{background:var(--ink);color:var(--bg)}
+input,select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.mut{color:var(--mut);font-size:14px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.neg{color:var(--red)}.pos{color:var(--grn)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{font-size:13px;color:var(--mut);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;border-bottom:6px solid var(--blue)}
+.drop{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.drop label{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:22px;background:var(--red);color:#fff;font-weight:600;cursor:pointer}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+#status{font-size:14px;color:var(--mut)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.tabs button{border-color:var(--line)}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+body.over{outline:6px dashed var(--red);outline-offset:-6px}
+</style>
+<div class="band top">
+  <div>
+    <h1>Kontoregnskab</h1>
+    <div class="mut">Danske Bank-kontoudtog (PDF) → posteringer, kategorier og budget. PDF'en læses lokalt i browseren.</div>
+  </div>
+  <div class="drop">
+    <label for="file">Importér PDF</label><input id="file" type="file" accept="application/pdf" multiple>
+    <span id="status">Indlæser…</span>
+  </div>
+</div>
+<div class="band" style="padding-bottom:0">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-v="oversigt" aria-selected="true">Oversigt</button>
+    <button role="tab" data-v="poster">Posteringer</button>
+    <button role="tab" data-v="maaned">Månedsoversigt</button>
+    <button role="tab" data-v="regler">Regler &amp; budget</button>
+    <button role="tab" data-v="import">Importlog</button>
+  </div>
+</div>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:16px 0 24px}
+.kpi{background:var(--card);border-radius:12px;padding:14px 16px}.kpi b{display:block;font-size:clamp(22px,3vw,30px);font-weight:800;font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:14px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center}
+.track{position:relative;height:14px;border-radius:7px;background:var(--line)}
+.fill{position:absolute;inset:0 auto 0 0;border-radius:7px}
+.mark{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink);border-radius:2px}
+.bar .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.int td{background:color-mix(in srgb,var(--amb) 12%,transparent)}.tag{font-size:13px;color:var(--mut);margin-top:2px}.tag.off{font-style:italic}.lnk{min-height:32px;padding:0 10px;border-width:1px;font-size:13px;margin-left:6px}
+.empty{padding:40px 20px;text-align:center;background:var(--card);border-radius:12px}
+@media(max-width:520px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar .track{grid-column:1/-1;grid-row:2}}
+</style>
+<section class="band" id="v-oversigt">
+  <div class="row"><label class="mut" for="mSel">Måned</label><select id="mSel"></select></div>
+  <div class="kpis" id="kpis"></div>
+  <h2>Budget vs. faktisk</h2>
+  <p class="mut" style="margin-top:-6px">Stregen er budgettet. Rød fyld = over budget. Interne overførsler (samme dato, samme beløb, modsat fortegn, forskellige konti) er fjernet.</p>
+  <div class="bars" id="bars"></div>
+</section>
+
+<section class="band" id="v-poster" hidden>
+  <div class="row" style="margin-bottom:12px">
+    <input id="q" type="search" placeholder="Søg i tekst" style="flex:1 1 200px">
+    <select id="pm"></select><select id="pc"></select>
+    <select id="pi" aria-label="Interne overførsler"><option value="vis">Interne: vis</option><option value="skjul">Interne: skjul</option><option value="kun">Kun interne</option></select>
+    <button id="ucOnly" aria-pressed="false">Kun ukategoriserede</button>
+  </div>
+  <div class="mut" id="pSum" style="margin-bottom:8px"></div>
+  <table class="stack"><thead><tr><th>Dato</th><th>Konto</th><th>Tekst</th><th>Kategori</th><th class="num">Beløb</th><th class="num">Saldo</th><th></th></tr></thead><tbody id="ptb"></tbody></table>
+</section>
+
+<section class="band" id="v-maaned" hidden>
+  <h2>Kategorier pr. måned</h2>
+  <div class="scroll"><table id="mt"></table></div>
+</section>
+
+<style>
+.rl{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto 44px;align-items:center;gap:8px;margin-bottom:6px}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:8px 24px}
+.cat{display:grid;grid-template-columns:44px minmax(7em,1fr) 7em auto 44px;gap:8px;align-items:center}.cat>span{overflow-wrap:anywhere;line-height:1.2}
+.cat input[type=color]{width:44px;padding:2px}
+.x{padding:0;width:44px;border-color:var(--line)}
+.bad{border-color:var(--red)!important;outline:1px solid var(--red)}.vi{font-size:12px;color:var(--mut);white-space:nowrap}
+.ver{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.ver b{font-variant-numeric:tabular-nums}
+</style>
+<section class="band" id="v-regler" hidden>
+  <h2>Kategorier og månedsbudget</h2>
+  <p class="mut" style="margin-top:-6px">Budget i kr. pr. måned (udgifter som positive tal). Markér "Indtægt" for indtægtskategorier.</p>
+  <div class="cats" id="cats"></div>
+  <div class="row" style="margin:10px 0 30px"><input id="newCat" placeholder="Ny kategori"><button id="addCat">Tilføj</button></div>
+  <h2>Regler</h2>
+  <p class="mut" style="margin-top:-6px">Første match vinder. Mønster er tekst (ingen forskel på store/små bogstaver) eller regex som <code>/^løn/</code>. Manuelle kategoriseringer (nedenfor) går forud for reglerne.</p>
+  <div id="rules"></div>
+  <div class="row" style="margin-top:10px"><button id="addRule">Ny regel</button><button class="pri" id="saveRules">Gem regler</button><span class="mut" id="ruleMsg"></span></div>
+  <details style="margin-top:16px"><summary><b>Tilføj flere regler på én gang</b></summary>
+    <p class="mut">Én regel pr. linje: <code>Kategori: mønster</code>. Fx <code>Transport: /\b(dsb|rejsekort)\b/</code> eller <code>Dagligvarer: netto</code>. Ukendte kategorier oprettes.</p>
+    <textarea id="bulk" rows="6" style="width:100%;font:14px/1.4 ui-monospace,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit"></textarea>
+    <div class="row" style="margin-top:8px"><button class="pri" id="bulkAdd">Tilføj regler</button><span class="mut" id="bulkMsg"></span></div>
+  </details>
+  <h2 style="margin-top:32px">Manuelle kategoriseringer</h2>
+  <p class="mut" style="margin-top:-6px">Oprettes når du vælger kategori på en postering. Gælder alle posteringer med samme tekst (tal og kortnumre ignoreres), også ved næste import, og går forud for reglerne.</p>
+  <div id="learned"></div>
+  <h2 style="margin-top:32px">Versioner</h2>
+  <p class="mut" style="margin-top:-6px">Hver ændring af kategorier, budget, regler og manuelle kategoriseringer gemmes som en version. Gendan opretter en ny version, så intet går tabt.</p>
+  <div id="vers"></div>
+</section>
+
+<section class="band" id="v-import" hidden>
+  <h2>Importlog</h2>
+  <div id="ilog" class="mut">Ingen import endnu.</div>
+  <details style="margin-top:16px"><summary>Rå tekstlinjer fra seneste PDF (til fejlfinding)</summary><pre id="raw" class="scroll" style="font-size:12px;white-space:pre"></pre></details>
+  <div class="row" style="margin-top:24px"><button id="wipe">Slet alle posteringer…</button><span id="wipeQ" hidden>Sikker? <button id="wipeY">Ja, slet</button> <button id="wipeN">Fortryd</button></span></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kr=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('da-DK',{minimumFractionDigits:2,maximumFractionDigits:2});
+const kr0=n=>(n<0?'−':'')+Math.round(Math.abs(n)).toLocaleString('da-DK');
+const MN=['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'];
+const mLabel=m=>{const[y,mm]=m.split('-');return MN[+mm-1]+' '+y};
+
+const DEF_CATS=[
+ ['Løn',true,'#00a05a',0],['Dagligvarer',false,'#e6261f',4000],['Bolig',false,'#0a5cff',0],['Transport',false,'#ffb400',800],
+ ['Abonnementer',false,'#7a4dff',400],['Restaurant & café',false,'#ff6a3d',1000],['Shopping',false,'#d1007a',1000],
+ ['Forsikring',false,'#2a9d8f',0],['Sundhed',false,'#5bc0eb',200],['MobilePay',false,'#5a78ff',0],['Overførsler',false,'#8a8f98',0],['Andet',false,'#b0b5bd',0]
+].map(([n,inc,col,b])=>({n,inc,col,b}));
+const DEF_RULES=[
+ ['Løn','/^løn|lønoverf|pensam a|velliv a/'],['Dagligvarer','netto'],['Dagligvarer','føtex'],['Dagligvarer','bilka'],['Dagligvarer','rema'],['Dagligvarer','lidl'],['Dagligvarer','/\\b(coop|kvickly|brugsen|superbrugsen|irma|meny|365discount|aldi|lovbjerg|spar|min købmand)\\b/'],
+ ['Transport','/\\b(dsb|rejsekort|movia|metro|easypark|parkering|q8|circle k|shell|ingo|uno-x|ok benzin|bycyklen)\\b/'],
+ ['Bolig','/ejerforening|adlex|realkredit|nykredit|totalkredit|ørsted|norlys|andel energi|hofor|fjernvarme|el-|elselskab/'],
+ ['Abonnementer','/netflix|spotify|hbo|max\\.com|viaplay|disney|telia|telenor|yousee|cbb|oister|lebara|apple\\.com|google|microsoft|youtube/'],
+ ['Restaurant & café','/wolt|just eat|restaurant|cafe|café|mcdonald|burger|starbucks|joe & the juice|7-eleven|espresso house|bar /'],
+ ['Shopping','/matas|h&m|zalando|amazon|ikea|elgiganten|power|normal|søstrene|bauhaus|jem & fix|silvan/'],
+ ['Forsikring','/tryg|topdanmark|alka|codan|if skade|gjensidige|forsikring/'],['Sundhed','/apotek|tandlæge|læge|fysioterapi/'],
+ ['MobilePay','mobilepay'],['Overførsler','/overførsel|overført|egen konto/']
+].map(([c,p])=>({c,p}));
+
+let S={tx:[],cats:DEF_CATS,rules:DEF_RULES,learned:{},lmeta:{},ver:0};let HIST=[],prevSnap=null;
+let db=null,uid=null,store='local';
+
+// ---------- kategorisering ----------
+let compiled=[];
+function compile(){compiled=S.rules.map(r=>{const p=(r.p||'').trim();if(!p)return null;let re;try{const m=p.match(/^\/(.*)\/([a-z]*)$/s);re=m?new RegExp(m[1],m[2].includes('i')?m[2]:m[2]+'i'):null}catch(e){re=null}return{c:r.c,re,s:p.toLowerCase()}}).filter(Boolean)}
+const norm=x=>{const l=x.toLowerCase().replace(/\b(dankort-køb|dankort|visa\/dankort|visa-køb|mc\/visa|mastercard|nota nr\.?|kortnr\.?|kort)\b/g,' ').split(/\s+/).filter(w=>/\p{L}/u.test(w)&&!/\d/.test(w)).join(' ').trim();return l||x.toLowerCase().trim()};
+function catOf(t){if(t.c)return t.c;const L=S.learned||{},n=norm(t.t);if(L[n]&&S.cats.some(c=>c.n===L[n]))return L[n];const x=t.t.toLowerCase();for(const r of compiled){if(r.re?r.re.test(x):x.includes(r.s))return r.c}return t.a>0?'Overførsler':'Andet'}
+const catInfo=n=>S.cats.find(c=>c.n===n)||{n,inc:false,col:'#b0b5bd',b:0};
+
+// ---------- PDF-parsing ----------
+const AMT=/^[-−]?\d{1,3}(?:\.\d{3})*,\d{2}-?$/;
+const DT=/^\d{2}\.\d{2}(?:\.(?:\d{4}|\d{2}))?$/;
+const num=s=>{let neg=/^[-−]/.test(s)||/-$/.test(s);const v=+s.replace(/[-−]/g,'').replace(/\./g,'').replace(',','.');return neg?-v:v};
+async function pdfLines(buf){
+  const pdf=await pdfjsLib.getDocument({data:buf,isEvalSupported:false}).promise;const out=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const pg=await pdf.getPage(p);const tc=await pg.getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5]}));
+    items.sort((a,b)=>b.y-a.y||a.x-b.x);const rows=[];
+    for(const it of items){const r=rows.find(r=>Math.abs(r.y-it.y)<2.5);r?r.i.push(it):rows.push({y:it.y,i:[it]})}
+    rows.sort((a,b)=>b.y-a.y);
+    for(const r of rows)out.push(r.i.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ').replace(/\s+/g,' ').replace(/([-−])\s+(\d)/g,'$1$2'));
+  }
+  return out;
+}
+const SALDO=/^(primo|ultimo|saldo|ny saldo|overført fra|overført til|transport|indestående|saldo pr)/i;
+function parseLines(lines,fname){
+  const all=lines.join('\n');let year=null;
+  const fy=[...all.matchAll(/\b\d{2}\.(\d{2})\.(\d{4})\b/g)].map(m=>+m[2]);
+  if(fy.length)year=Math.min(...fy);
+  const fm=fname.match(/(20\d{2})/);if(!year&&fm)year=+fm[1];
+  if(!year)year=new Date().getFullYear();
+  const km=all.match(/(?:reg\.?\s*nr\.?|registreringsnr\.?)\s*:?\s*(\d{4})\D{0,30}?(?:konto\s*nr\.?|kontonummer)\s*:?\s*([\d -]{6,14}\d)/i)
+    ||all.match(/(?:konto\s*nr\.?|kontonummer)\s*:?\s*(\d{4})[ -]+([\d -]{5,13}\d)/i)
+    ||all.match(/(?:konto\s*nr\.?|kontonummer)\s*:?\s*()([\d -]{6,14}\d)/i);
+  const acct=km?((km[1]?km[1]+'-':'')+km[2].replace(/\D/g,'')):fname.replace(/\.pdf$/i,'');
+  const tx=[];let prev=null,lastM=null,cur=null;
+  for(const raw of lines){
+    const tok=raw.split(' ');
+    if(!DT.test(tok[0])){
+      // saldolinje uden dato, eller fortsættelse af tekst
+      if(SALDO.test(raw)&&AMT.test(tok[tok.length-1])){prev=num(tok[tok.length-1]);cur=null;continue}
+      if(cur&&!tok.some(t=>AMT.test(t))&&raw.length<80&&!/side \d|kontoudtog|danske bank|^dato|^tekst/i.test(raw))cur.t+=' '+raw;
+      else cur=null;
+      continue;
+    }
+    const d=tok.shift().split('.');const am=[];
+    while(tok.length&&AMT.test(tok[tok.length-1]))am.unshift(num(tok.pop()));
+    while(tok.length&&DT.test(tok[tok.length-1]))tok.pop(); // rentedato
+    while(tok.length&&DT.test(tok[0]))tok.shift();
+    const text=tok.join(' ').trim();
+    if(!am.length||!text){cur=null;continue}
+    if(SALDO.test(text)){prev=am[am.length-1];cur=null;continue}
+    let a,s=null;
+    if(am.length>=2){a=am[am.length-2];s=am[am.length-1];
+      if(prev!=null&&Math.abs(Math.abs(s-prev)-Math.abs(a))<0.005)a=+(s-prev).toFixed(2);
+      prev=s}else a=am[0];
+    let y=d[2]?(d[2].length===2?2000+ +d[2]:+d[2]):null;const m=+d[1];
+    if(!y){if(lastM&&m<lastM-6)year++;y=year}
+    lastM=m;
+    cur={d:`${y}-${String(m).padStart(2,'0')}-${d[0]}`,t:text,a,s,k:acct,src:fname};tx.push(cur);
+  }
+  return {tx,acct};
+}
+const keyOf=t=>[t.k||'',t.d,t.t,t.a,t.s].join('|');
+const acc=t=>t.k||t.src||'?';
+// ---------- interne overførsler: samme dato, samme beløb, modsat fortegn, forskellige konti ----------
+let INT=new Map();
+function findInternal(){
+  INT=new Map();const b=new Map();
+  S.tx.forEach((t,i)=>{if(t.nx||!t.a)return;const k=t.d+'|'+Math.abs(t.a).toFixed(2);if(!b.has(k))b.set(k,[]);b.get(k).push(i)});
+  for(const L of b.values()){if(L.length<2)continue;
+    const neg=L.filter(i=>S.tx[i].a<0),pos=L.filter(i=>S.tx[i].a>0),used=new Set();
+    for(const n of neg){const p=pos.find(p=>!used.has(p)&&acc(S.tx[p])!==acc(S.tx[n]));if(p==null)continue;used.add(p);INT.set(n,p);INT.set(p,n)}}
+}
+
+// ---------- lagring ----------
+const lsGet=()=>{try{return JSON.parse(localStorage.getItem('kontoregnskab')||'null')}catch(e){return null}};
+const lsSet=()=>{try{localStorage.setItem('kontoregnskab',JSON.stringify(S))}catch(e){}};
+const months=()=>[...new Set(S.tx.map(t=>t.d.slice(0,7)))].sort();
+let wq=Promise.resolve();
+function saveMonths(ms){lsSet();if(!db||!uid)return;const col=db.collection('data/users/'+uid);
+  for(const m of ms){const tx=S.tx.filter(t=>t.d.startsWith(m));wq=wq.then(()=>tx.length?col.doc('m-'+m).set({tx}):col.doc('m-'+m).delete()).catch(e=>setStatus('Kunne ikke gemme: '+(e.code||e.message)))}}
+const snapS=()=>JSON.parse(JSON.stringify({cats:S.cats,rules:S.rules,learned:S.learned||{},lmeta:S.lmeta||{}}));
+const fmtT=ts=>new Date(ts).toLocaleString('da-DK',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function diffS(a,b){if(!a)return 'Første version';const o=[];
+  const rk=r=>r.c+'|'+r.p,ra=new Set(a.rules.map(rk)),rb=new Set(b.rules.map(rk));
+  const ar=[...rb].filter(x=>!ra.has(x)).length,dr=[...ra].filter(x=>!rb.has(x)).length;if(ar)o.push(`+${ar} regel`);if(dr)o.push(`−${dr} regel`);
+  const la=a.learned||{},lb=b.learned||{};let al=0,cl=0,dl=0;for(const k in lb){if(!(k in la))al++;else if(la[k]!==lb[k])cl++}for(const k in la)if(!(k in lb))dl++;
+  if(al)o.push(`+${al} manuel`);if(cl)o.push(`${cl} manuel ændret`);if(dl)o.push(`−${dl} manuel`);
+  const ca=new Map(a.cats.map(c=>[c.n,c])),cb=new Map(b.cats.map(c=>[c.n,c]));
+  for(const[n,c]of cb){const p=ca.get(n);if(!p)o.push(`+kategori ${n}`);else{if((+p.b||0)!==(+c.b||0))o.push(`budget ${n}: ${kr0(+p.b||0)} → ${kr0(+c.b||0)}`);if(p.inc!==c.inc||p.col!==c.col)o.push(`${n} ændret`)}}
+  for(const n of ca.keys())if(!cb.has(n))o.push(`−kategori ${n}`);
+  return o.join(' · ')}
+function stamp(v,ts){for(const r of S.rules)if(!r.v){r.v=v;r.ts=ts}for(const c of S.cats)if(!c.v){c.v=v;c.ts=ts}
+  S.lmeta=S.lmeta||{};for(const k in S.learned)if(!S.lmeta[k]||S.lmeta[k].c!==S.learned[k])S.lmeta[k]={c:S.learned[k],v,ts};for(const k in S.lmeta)if(!(k in S.learned))delete S.lmeta[k]}
+function saveSettings(note){
+  const ts=Date.now(),v=(S.ver||0)+1;stamp(v,ts);const cur=snapS();const d=(note?note+(prevSnap?' · ':''):'')+(note&&!prevSnap?'':diffS(prevSnap,cur));
+  if(prevSnap&&!note&&!d){lsSet();return}
+  S.ver=v;prevSnap=cur;const e={v,ts,d:d||'Ingen ændring',...cur};HIST.unshift(e);HIST=HIST.slice(0,200);
+  try{localStorage.setItem('kontoregnskab-hist',JSON.stringify(HIST))}catch(x){}
+  lsSet();if(sel.v==='regler')rVers();if(!db||!uid)return;
+  const sd=db.doc('data/users/'+uid+'/settings');
+  wq=wq.then(()=>sd.set({...cur,ver:v})).then(()=>sd.collection('versions').doc('v'+String(v).padStart(6,'0')).set(e)).catch(x=>setStatus('Kunne ikke gemme: '+(x.code||x.message)))}
+function rVers(){
+  $('#vers').innerHTML=HIST.length?HIST.slice(0,60).map(h=>`<div class="ver"><b>v${h.v}</b><div><div>${esc(h.d)}</div><div class="vi">${fmtT(h.ts)} · ${h.rules.length} regler · ${Object.keys(h.learned||{}).length} manuelle · ${h.cats.length} kategorier</div></div>${h.v===S.ver?'<span class="vi">Aktuel</span>':`<button data-rv="${h.v}">Gendan</button>`}</div>`).join(''):'<p class="mut">Ingen versioner endnu.</p>'}
+$('#vers').addEventListener('click',e=>{const v=+e.target.dataset.rv;if(!v)return;const h=HIST.find(x=>x.v===v);if(!h)return;
+  const c=JSON.parse(JSON.stringify(h));S.cats=c.cats;S.rules=c.rules;S.learned=c.learned||{};S.lmeta=c.lmeta||{};draft=null;compile();saveSettings('Gendannet v'+v);rRules();render()});
+async function loadHist(){try{HIST=JSON.parse(localStorage.getItem('kontoregnskab-hist')||'[]')}catch(e){HIST=[]}
+  if(db&&uid){try{const q=await db.doc('data/users/'+uid+'/settings').collection('versions').orderBy('v','desc').limit(200).get();if(!q.empty)HIST=q.docs.map(d=>d.data())}catch(e){}}
+  prevSnap=HIST[0]?{cats:HIST[0].cats,rules:HIST[0].rules,learned:HIST[0].learned||{},lmeta:HIST[0].lmeta||{}}:null;
+  if(!HIST.length)saveSettings('Første version');if(sel.v==='regler')rVers()}
+async function load(){
+  const ls=lsGet();if(ls&&ls.tx)S={...S,...ls};S.learned=S.learned||{};S.lmeta=S.lmeta||{};compile();render();
+  try{
+    db=await claude.use('db');const u=await claude.use('user');uid=u?await u.id():null;
+    if(!db||!uid){db=null;loadHist();setStatus(ls?'Gemt i denne browser':'Klar – data gemmes i denne browser');return}
+    const t=setTimeout(()=>setStatus('Databasen svarer ikke – viser lokal kopi'),10000);
+    const snap=await db.collection('data/users/'+uid).get();clearTimeout(t);
+    if(snap.empty&&ls&&ls.tx.length){store='db';saveMonths(months());}
+    else if(!snap.empty){const tx=[];let set=null;
+      for(const d of snap.docs){const b=d.data();if(d.id==='settings')set=b;else if(d.id.startsWith('m-'))tx.push(...(b.tx||[]))}
+      S={tx:tx.sort((a,b)=>a.d.localeCompare(b.d)),cats:set?.cats||DEF_CATS,rules:set?.rules||DEF_RULES,learned:set?.learned||{},lmeta:set?.lmeta||{},ver:set?.ver||0};lsSet()}
+    await loadHist();store='db';setStatus(S.tx.length?S.tx.length+' posteringer · synkroniseret':'Klar – importér dit første kontoudtog');
+    compile();render();
+  }catch(e){db=null;loadHist();setStatus('Gemt i denne browser')}
+}
+function setStatus(s){$('#status').textContent=s}
+
+// ---------- import ----------
+const log=[];
+async function importFiles(files){
+  if(!window.pdfjsLib){setStatus('PDF-biblioteket kunne ikke indlæses');return}
+  const have=new Set(S.tx.map(keyOf));const touched=new Set();
+  for(const f of files){
+    setStatus('Læser '+f.name+'…');
+    try{const lines=await pdfLines(new Uint8Array(await f.arrayBuffer()));$('#raw').textContent=lines.join('\n');
+      const {tx,acct}=parseLines(lines,f.name);let n=0;
+      for(const t of tx){const k=keyOf(t);if(have.has(k)||have.has(keyOf({...t,k:''})))continue;have.add(k);S.tx.push(t);touched.add(t.d.slice(0,7));n++}
+      log.unshift(`${f.name} (konto ${acct}): ${tx.length} posteringer fundet, ${n} nye, ${tx.length-n} dubletter sprunget over`+(tx.length?'':' — tjek rå tekst nedenfor'));
+    }catch(e){log.unshift(f.name+': fejl – '+e.message)}
+  }
+  S.tx.sort((a,b)=>a.d.localeCompare(b.d));saveMonths([...touched]);
+  $('#ilog').innerHTML=log.map(l=>'<div>'+esc(l)+'</div>').join('');
+  setStatus(S.tx.length+' posteringer');
+  const ms=months();if(touched.size){sel.m=[...touched].sort().pop();}
+  render();
+}
+$('#file').addEventListener('change',e=>{importFiles([...e.target.files]);e.target.value=''});
+document.addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('over')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('over')});
+document.addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');const f=[...e.dataTransfer.files].filter(f=>/pdf$/i.test(f.name));if(f.length)importFiles(f)});
+
+// ---------- visning ----------
+const sel={m:null,v:'oversigt',q:'',pm:'',pc:'',uc:false,pi:'vis'};
+function tabs(){document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===sel.v));
+  ['oversigt','poster','maaned','regler','import'].forEach(v=>$('#v-'+v).hidden=v!==sel.v)}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;sel.v=b.dataset.v;tabs();render()});
+
+function render(){
+  findInternal();
+  const ms=months();if(!sel.m||!ms.includes(sel.m))sel.m=ms[ms.length-1]||null;
+  $('#mSel').innerHTML=ms.slice().reverse().map(m=>`<option value="${m}"${m===sel.m?' selected':''}>${mLabel(m)}</option>`).join('');
+  if(sel.v==='oversigt')rOver();if(sel.v==='poster')rPost();if(sel.v==='maaned')rMonth();if(sel.v==='regler')rRules();
+}
+function sums(m){const r={};for(const[i,t]of S.tx.entries())if(t.d.startsWith(m)&&!INT.has(i)){const c=catOf(t);r[c]=(r[c]||0)+t.a}return r}
+function rOver(){
+  if(!sel.m){$('#kpis').innerHTML='';$('#bars').innerHTML='<div class="empty"><h2>Ingen data endnu</h2><p class="mut">Importér et kontoudtog fra e-Boks (gem som PDF) med knappen øverst, eller træk filen ind på siden.</p></div>';return}
+  const s=sums(sel.m);let inc=0,exp=0;for(const[c,v]of Object.entries(s)){if(c==='Overførsler')continue;if(catInfo(c).inc)inc+=v;else exp-=v}
+  const nInt=[...INT.keys()].filter(i=>S.tx[i].d.startsWith(sel.m)).length/2;const last=null;
+  const totB=S.cats.filter(c=>!c.inc).reduce((a,c)=>a+(+c.b||0),0);
+  $('#kpis').innerHTML=[['Indtægter',inc,'pos'],['Udgifter',exp,''],['Netto',inc-exp,inc-exp<0?'neg':'pos'],['Budget i alt',totB,''],['Interne overførsler fjernet',nInt,'']]
+    .map(([l,v,c])=>`<div class="kpi"><span class="mut">${l}</span><b class="${c}">${v==null?'–':l.startsWith('Interne')?v+' par':kr0(v)}</b></div>`).join('');
+  const rows=S.cats.filter(c=>!c.inc&&c.n!=='Overførsler').map(c=>({c,act:-(s[c.n]||0)})).filter(r=>r.act||+r.c.b);
+  const mx=Math.max(1,...rows.map(r=>Math.max(r.act,+r.c.b||0)));
+  rows.sort((a,b)=>b.act-a.act);
+  $('#bars').innerHTML=rows.map(({c,act})=>{const b=+c.b||0,over=b&&act>b;
+    return `<div class="bar"><span class="nm"><span class="dot" style="background:${esc(c.col)}"></span>${esc(c.n)}</span>
+    <div class="track"><div class="fill" style="width:${Math.max(0,act)/mx*100}%;background:${over?'var(--red)':esc(c.col)}"></div>${b?`<div class="mark" style="left:calc(${b/mx*100}% - 1px)"></div>`:''}</div>
+    <span class="num">${kr0(act)}${b?` <span class="mut">/ ${kr0(b)}</span>`:''}</span></div>`}).join('')||'<p class="mut">Ingen udgifter i måneden.</p>';
+}
+$('#mSel').addEventListener('change',e=>{sel.m=e.target.value;render()});
+
+function catOpts(v){return S.cats.map(c=>`<option${c.n===v?' selected':''}>${esc(c.n)}</option>`).join('')}
+function rPost(){
+  const ms=months();
+  $('#pm').innerHTML='<option value="">Alle måneder</option>'+ms.slice().reverse().map(m=>`<option value="${m}"${m===sel.pm?' selected':''}>${mLabel(m)}</option>`).join('');
+  $('#pc').innerHTML='<option value="">Alle kategorier</option>'+catOpts(sel.pc);if(!sel.pc)$('#pc').value='';
+  const q=sel.q.toLowerCase();
+  const L=S.tx.map((t,i)=>({t,i,c:catOf(t)})).filter(({t,i,c})=>(!sel.pm||t.d.startsWith(sel.pm))&&(!sel.pc||c===sel.pc)&&(!q||t.t.toLowerCase().includes(q))&&(!sel.uc||(c==='Andet'&&!t.c))&&(sel.pi==='vis'||(sel.pi==='kun')===INT.has(i))).reverse();
+  $('#pSum').textContent=`${L.length} posteringer · sum ${kr(L.reduce((a,x)=>a+(INT.has(x.i)?0:x.t.a),0))} kr. (ekskl. interne) · ${INT.size/2} interne par i alt`;
+  $('#ptb').innerHTML=L.slice(0,500).map(({t,i,c})=>{const p=INT.get(i);return `<tr${p!=null?' class="int"':''}><td class="num">${esc(t.d.split('-').reverse().join('.'))}</td><td class="mut" style="white-space:nowrap;font-size:13px">${esc(acc(t))}</td>
+   <td>${esc(t.t)}${p!=null?`<div class="tag">Intern ↔ ${esc(acc(S.tx[p]))} · ${esc(S.tx[p].t)} <button class="lnk" data-nx="${i}">Ikke intern</button></div>`:''}${t.nx?`<div class="tag off">Udelukket fra matching <button class="lnk" data-rx="${i}">Fortryd</button></div>`:''}</td>
+   <td>${p!=null?'<span class="mut">Intern</span>':`<select data-i="${i}" aria-label="Kategori"${(t.c||S.learned[norm(t.t)])?' style="border-color:var(--blue)"':''}>${catOpts(c)}</select>`}</td>
+   <td class="num ${t.a<0?'neg':'pos'}">${kr(t.a)}</td><td class="num mut">${t.s==null?'':kr(t.s)}</td>
+   <td>${(t.c||S.learned[norm(t.t)])?`<button class="x" data-r="${i}" title="Brug regel igen" aria-label="Nulstil kategori">↺</button>`:''}</td></tr>`}).join('')
+   +(L.length>500?`<tr><td colspan="7" class="mut">Viser 500 af ${L.length} – filtrér for at se resten.</td></tr>`:'');
+}
+$('#ptb').addEventListener('change',e=>{const i=e.target.dataset.i;if(i==null)return;const t=S.tx[+i],c=e.target.value;
+  const n=norm(t.t);S.learned[n]=c;delete t.c;
+  const ms=new Set(S.tx.filter(x=>x.c&&norm(x.t)===n).map(x=>{delete x.c;return x.d.slice(0,7)}));
+  saveSettings();if(ms.size)saveMonths([...ms]);
+  const k=S.tx.filter(x=>norm(x.t)===n).length;setStatus(`"${n}" → ${c} (${k} posteringer, også fremtidige)`);rPost()});
+$('#ptb').addEventListener('click',e=>{const nx=e.target.dataset.nx,rx=e.target.dataset.rx;
+  if(nx!=null){const a=S.tx[+nx],b=S.tx[INT.get(+nx)];a.nx=b.nx=true;saveMonths([...new Set([a.d.slice(0,7),b.d.slice(0,7)])]);render();return}
+  if(rx!=null){const a=S.tx[+rx];delete a.nx;saveMonths([a.d.slice(0,7)]);render();return}
+  const i=e.target.dataset.r;if(i==null)return;delete S.learned[norm(S.tx[+i].t)];saveSettings();const t=S.tx[+i];delete t.c;saveMonths([t.d.slice(0,7)]);rPost()});
+let qt;$('#q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{sel.q=e.target.value;rPost()},150)});
+$('#pm').addEventListener('change',e=>{sel.pm=e.target.value;rPost()});
+$('#pc').addEventListener('change',e=>{sel.pc=e.target.value;rPost()});
+$('#pi').addEventListener('change',e=>{sel.pi=e.target.value;rPost()});
+$('#ucOnly').addEventListener('click',e=>{sel.uc=!sel.uc;e.target.setAttribute('aria-pressed',sel.uc);e.target.classList.toggle('pri',sel.uc);rPost()});
+
+function rMonth(){
+  const ms=months().slice(-12);if(!ms.length){$('#mt').innerHTML='<tr><td class="mut">Ingen data.</td></tr>';return}
+  const S2=ms.map(sums);const cats=S.cats.filter(c=>S2.some(s=>s[c.n]));
+  const tot=(f)=>ms.map((m,i)=>Object.entries(S2[i]).filter(([c])=>c!=='Overførsler'&&f(catInfo(c))).reduce((a,[,v])=>a+v,0));
+  const ti=tot(c=>c.inc),te=tot(c=>!c.inc);
+  $('#mt').innerHTML=`<thead><tr><th>Kategori</th>${ms.map(m=>`<th class="num">${mLabel(m)}</th>`).join('')}<th class="num">Snit</th><th class="num">Budget</th></tr></thead><tbody>`+
+   cats.map(c=>{const v=S2.map(s=>s[c.n]||0);const av=v.reduce((a,b)=>a+b,0)/v.length;
+    return `<tr><td><span class="dot" style="background:${esc(c.col)}"></span>${esc(c.n)}</td>${v.map(x=>`<td class="num${!c.inc&&c.b&&-x>c.b?' neg':''}">${x?kr0(x):''}</td>`).join('')}<td class="num"><b>${kr0(av)}</b></td><td class="num mut">${c.b?kr0(c.inc?c.b:-c.b):''}</td></tr>`}).join('')+
+   `<tr><td><b>Indtægter</b></td>${ti.map(x=>`<td class="num"><b>${kr0(x)}</b></td>`).join('')}<td></td><td></td></tr>`+
+   `<tr><td><b>Udgifter</b></td>${te.map(x=>`<td class="num"><b>${kr0(x)}</b></td>`).join('')}<td></td><td></td></tr>`+
+   `<tr><td><b>Netto</b></td>${ti.map((x,i)=>`<td class="num ${x+te[i]<0?'neg':'pos'}"><b>${kr0(x+te[i])}</b></td>`).join('')}<td></td><td></td></tr></tbody>`;
+}
+
+let draft=null;
+function ruleTest(p){p=(p||'').trim();if(!p)return{n:0};const m=p.match(/^\/(.*)\/([a-z]*)$/s);let f;
+  if(m){try{const re=new RegExp(m[1],m[2].includes('i')?m[2]:m[2]+'i');f=x=>re.test(x)}catch(e){return{bad:true}}}else{const s=p.toLowerCase();f=x=>x.includes(s)}
+  return{n:S.tx.filter(t=>f(t.t.toLowerCase())).length}}
+const ruleInfo=(r,m)=>m.bad?'<span class="neg">Ugyldig regex</span>':`${m.n} match${r.v?` · v${r.v}`:' · ny'}`;
+function rRules(){
+  $('#cats').innerHTML=S.cats.map((c,i)=>`<div class="cat"><input type="color" value="${esc(c.col)}" data-k="col" data-i="${i}" aria-label="Farve"><span>${esc(c.n)}</span>
+   <input type="number" inputmode="decimal" value="${+c.b||''}" placeholder="Budget" data-k="b" data-i="${i}" aria-label="Budget ${esc(c.n)}">
+   <label class="mut"><input type="checkbox" data-k="inc" data-i="${i}"${c.inc?' checked':''} style="min-height:auto"> Indtægt</label>
+   <button class="x" data-del="${i}" aria-label="Slet ${esc(c.n)}">×</button></div>`).join('');
+  if(!draft)draft=S.rules.map(r=>({...r}));
+  const LE=Object.entries(S.learned||{}).sort((a,b)=>a[0].localeCompare(b[0]));
+  $('#learned').innerHTML=LE.length?LE.map(([k,c])=>{const m=(S.lmeta||{})[k];return `<div class="rl"><span>${esc(k)}</span><select data-lk="${esc(k)}">${catOpts(c)}</select><span class="vi">${m?'v'+m.v+' · '+new Date(m.ts).toLocaleDateString('da-DK'):''}</span><button class="x" data-ld="${esc(k)}" aria-label="Glem">×</button></div>`}).join(''):'<p class="mut">Ingen endnu.</p>';
+  $('#rules').innerHTML=draft.map((r,i)=>{const m=ruleTest(r.p);return `<div class="rl"><select data-ri="${i}" data-k="c">${catOpts(r.c)}</select><input data-ri="${i}" data-k="p" value="${esc(r.p)}" aria-label="Mønster"${m.bad?' class="bad"':''}><span class="vi" id="rc${i}">${ruleInfo(r,m)}</span><button class="x" data-rd="${i}" aria-label="Slet regel">×</button></div>`}).join('');
+  rVers();
+}
+$('#cats').addEventListener('change',e=>{const i=e.target.dataset.i;if(i==null)return;const c=S.cats[+i],k=e.target.dataset.k;
+  c[k]=k==='inc'?e.target.checked:k==='b'?Math.abs(+e.target.value||0):e.target.value;saveSettings()});
+$('#cats').addEventListener('click',e=>{const i=e.target.dataset.del;if(i==null)return;const n=S.cats[+i].n;S.cats.splice(+i,1);
+  S.tx.forEach(t=>{if(t.c===n)delete t.c});S.rules=S.rules.filter(r=>r.c!==n);for(const k in S.learned)if(S.learned[k]===n)delete S.learned[k];draft=null;compile();saveSettings();saveMonths(months());rRules()});
+$('#addCat').addEventListener('click',()=>{const n=$('#newCat').value.trim();if(!n||S.cats.some(c=>c.n===n))return;
+  S.cats.splice(S.cats.length-1,0,{n,inc:false,col:'#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0'),b:0});$('#newCat').value='';saveSettings();rRules()});
+$('#learned').addEventListener('change',e=>{const k=e.target.dataset.lk;if(k==null)return;S.learned[k]=e.target.value;saveSettings()});
+$('#learned').addEventListener('click',e=>{const k=e.target.dataset.ld;if(k==null)return;delete S.learned[k];saveSettings();rRules()});
+$('#rules').addEventListener('input',e=>{const i=e.target.dataset.ri;if(i==null)return;const r=draft[+i];r[e.target.dataset.k]=e.target.value;
+  if(e.target.dataset.k==='p'){delete r.v;const m=ruleTest(r.p);e.target.classList.toggle('bad',!!m.bad);$('#rc'+i).innerHTML=ruleInfo(r,m)}});
+$('#rules').addEventListener('change',e=>{const i=e.target.dataset.ri;if(i!=null&&e.target.dataset.k==='c'){draft[+i].c=e.target.value;delete draft[+i].v}});
+$('#bulkAdd').addEventListener('click',()=>{const L=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean);const add=[],bad=[];
+  for(const l of L){const k=l.indexOf(':');if(k<1){bad.push(l);continue}const c=l.slice(0,k).trim(),p=l.slice(k+1).trim();if(!p||ruleTest(p).bad){bad.push(l);continue}add.push({c,p})}
+  for(const{c}of add)if(!S.cats.some(x=>x.n===c))S.cats.splice(S.cats.length-1,0,{n:c,inc:false,col:'#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0'),b:0});
+  const have=new Set(S.rules.map(r=>r.c+'|'+r.p));const nw=add.filter(r=>!have.has(r.c+'|'+r.p));
+  S.rules=[...nw,...S.rules];draft=null;compile();if(nw.length)saveSettings();$('#bulk').value=bad.join('\n');
+  $('#bulkMsg').textContent=`${nw.length} tilføjet`+(add.length-nw.length?`, ${add.length-nw.length} fandtes i forvejen`:'')+(bad.length?`, ${bad.length} ugyldige (står tilbage i feltet)`:'');rRules()});
+$('#rules').addEventListener('click',e=>{const i=e.target.dataset.rd;if(i!=null){draft.splice(+i,1);rRules()}});
+$('#addRule').addEventListener('click',()=>{draft.unshift({c:S.cats[0].n,p:''});rRules();$('#rules input').focus()});
+$('#saveRules').addEventListener('click',e=>{if(draft.some(r=>ruleTest(r.p).bad)){$('#ruleMsg').textContent='Ret ugyldige regex først';return}$('#ruleMsg').textContent='';S.rules=draft.filter(r=>r.p.trim());draft=null;compile();saveSettings();rRules();e.target.textContent='Gemt ✓';setTimeout(()=>e.target.textContent='Gem regler',1500)});
+
+$('#wipe').addEventListener('click',()=>$('#wipeQ').hidden=false);
+$('#wipeN').addEventListener('click',()=>$('#wipeQ').hidden=true);
+$('#wipeY').addEventListener('click',()=>{const ms=months();S.tx=[];saveMonths(ms);$('#wipeQ').hidden=true;setStatus('Alle posteringer slettet');render()});
+
+window.__parse=parseLines;
+tabs();load();
+}
+</script>
+</body>
+</html>
