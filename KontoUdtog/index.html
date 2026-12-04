@@ -26,6 +26,7 @@ input,select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .mut{color:var(--mut);font-size:14px}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sort-head{min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;text-align:inherit}
 .neg{color:var(--red)}.pos{color:var(--grn)}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{font-size:13px;color:var(--mut);font-weight:600}
@@ -52,6 +53,7 @@ body.over{outline:6px dashed var(--red);outline-offset:-6px}
   </div>
   <div class="drop">
     <label for="file">Importér PDF</label><input id="file" type="file" accept="application/pdf" multiple>
+    <button id="folderImport" title="Vælg rodmappen med Indbakke og kontomapper">Importér mappe</button>
     <span id="status">Indlæser…</span>
   </div>
 </div>
@@ -60,6 +62,7 @@ body.over{outline:6px dashed var(--red);outline-offset:-6px}
     <button role="tab" data-v="oversigt" aria-selected="true">Oversigt</button>
     <button role="tab" data-v="poster">Posteringer</button>
     <button role="tab" data-v="maaned">Månedsoversigt</button>
+    <button role="tab" data-v="konti">Konti</button>
     <button role="tab" data-v="regler">Regler &amp; budget</button>
     <button role="tab" data-v="import">Importlog</button>
   </div>
@@ -92,11 +95,14 @@ body.over{outline:6px dashed var(--red);outline-offset:-6px}
   <div class="row" style="margin-bottom:12px">
     <input id="q" type="search" placeholder="Søg i tekst" style="flex:1 1 200px">
     <select id="pm"></select><select id="pc"></select>
-    <select id="pi" aria-label="Interne overførsler"><option value="vis">Interne: vis</option><option value="skjul">Interne: skjul</option><option value="kun">Kun interne</option></select>
+    <select id="pi" aria-label="Interne overførsler"><option value="skjul" selected>Interne: skjul</option><option value="vis">Interne: vis</option><option value="kun">Kun interne</option></select>
+    <select id="psort" aria-label="Sortér efter kolonne"><option value="d">Sortér: Dato</option><option value="k">Sortér: Konto</option><option value="t">Sortér: Tekst</option><option value="c">Sortér: Kategori</option><option value="a">Sortér: Beløb</option><option value="s">Sortér: Saldo</option></select>
+    <button id="psortdir" type="button" aria-label="Skift sorteringsretning">Faldende</button>
+    <label class="mut"><input id="psortabs" type="checkbox" aria-label="Sortér efter absolut værdi" style="min-height:auto;width:20px"> Absolut værdi</label>
     <button id="ucOnly" aria-pressed="false">Kun ukategoriserede</button>
   </div>
   <div class="mut" id="pSum" style="margin-bottom:8px"></div>
-  <table class="stack"><thead><tr><th>Dato</th><th>Konto</th><th>Tekst</th><th>Kategori</th><th class="num">Beløb</th><th class="num">Saldo</th><th></th></tr></thead><tbody id="ptb"></tbody></table>
+  <table class="stack"><thead><tr><th><button class="sort-head" type="button" data-sort="d" data-label="Dato">Dato</button></th><th><button class="sort-head" type="button" data-sort="k" data-label="Konto">Konto</button></th><th><button class="sort-head" type="button" data-sort="t" data-label="Tekst">Tekst</button></th><th><button class="sort-head" type="button" data-sort="c" data-label="Kategori">Kategori</button></th><th class="num"><button class="sort-head" type="button" data-sort="a" data-label="Beløb">Beløb</button></th><th class="num"><button class="sort-head" type="button" data-sort="s" data-label="Saldo">Saldo</button></th><th></th></tr></thead><tbody id="ptb"></tbody></table>
 </section>
 
 <section class="band" id="v-maaned" hidden>
@@ -107,12 +113,18 @@ body.over{outline:6px dashed var(--red);outline-offset:-6px}
 <style>
 .rl{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto 44px;align-items:center;gap:8px;margin-bottom:6px}
 .cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:8px 24px}
+.accounts{display:grid;gap:6px;margin-bottom:28px}.account-row{display:grid;grid-template-columns:minmax(8em,1fr) minmax(10em,1fr) auto;gap:10px;align-items:center}.account-row input[type=checkbox]{width:20px;min-height:auto}
 .cat{display:grid;grid-template-columns:44px minmax(7em,1fr) 7em auto 44px;gap:8px;align-items:center}.cat>span{overflow-wrap:anywhere;line-height:1.2}
 .cat input[type=color]{width:44px;padding:2px}
 .x{padding:0;width:44px;border-color:var(--line)}
 .bad{border-color:var(--red)!important;outline:1px solid var(--red)}.vi{font-size:12px;color:var(--mut);white-space:nowrap}
 .ver{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.ver b{font-variant-numeric:tabular-nums}
 </style>
+<section class="band" id="v-konti" hidden>
+  <h2>Importerede konti</h2>
+  <p class="mut" style="margin-top:-6px">Navngiv konti, og vælg hvilke der indgår i posteringer og opgørelser.</p>
+  <div class="accounts" id="accounts"></div>
+</section>
 <section class="band" id="v-regler" hidden>
   <h2>Kategorier og månedsbudget</h2>
   <p class="mut" style="margin-top:-6px">Budget i kr. pr. måned (udgifter som positive tal). Markér "Indtægt" for indtægtskategorier.</p>
@@ -128,10 +140,10 @@ body.over{outline:6px dashed var(--red);outline-offset:-6px}
     <div class="row" style="margin-top:8px"><button class="pri" id="bulkAdd">Tilføj regler</button><span class="mut" id="bulkMsg"></span></div>
   </details>
   <h2 style="margin-top:32px">Manuelle kategoriseringer</h2>
-  <p class="mut" style="margin-top:-6px">Oprettes når du vælger kategori på en postering. Gælder alle posteringer med samme tekst (tal og kortnumre ignoreres), også ved næste import, og går forud for reglerne.</p>
+  <p class="mut" style="margin-top:-6px">Oprettes når du vælger kategori på en postering. Gælder alle posteringer med samme tekst (tal og kortnumre ignoreres), også ved næste import, og går forud for reglerne. Ændringer gemmes lokalt i browseren og downloades automatisk som <code>ManuelleKategoriseringer.json</code> til browserens downloadmappe. Browseren tillader ikke automatisk lagring ved siden af HTML-filen.</p>
   <div id="learned"></div>
   <h2 style="margin-top:32px">Versioner</h2>
-  <p class="mut" style="margin-top:-6px">Hver ændring af kategorier, budget, regler og manuelle kategoriseringer gemmes som en version. Gendan opretter en ny version, så intet går tabt.</p>
+  <p class="mut" style="margin-top:-6px">Ændringer af kategorier, budget og regler gemmes som versioner. Manuelle kategoriseringer gemmes separat i JSON-filen ovenfor.</p>
   <div id="vers"></div>
 </section>
 
@@ -154,9 +166,9 @@ const MN=['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec
 const mLabel=m=>{const[y,mm]=m.split('-');return MN[+mm-1]+' '+y};
 
 const DEF_CATS=[
- ['Løn',true,'#00a05a',0],['Dagligvarer',false,'#e6261f',4000],['Bolig',false,'#0a5cff',0],['Transport',false,'#ffb400',800],
+ ['Løn',true,'#00a05a',0],['Dagligvarer',false,'#e6261f',4000],['Forbrug',false,'#5a78ff',0],['Ferie',false,'#2a9d8f',0],['TakeAway',false,'#ff6a3d',0],['Bolig',false,'#0a5cff',0],['Transport',false,'#ffb400',800],
  ['Abonnementer',false,'#7a4dff',400],['Restaurant & café',false,'#ff6a3d',1000],['Shopping',false,'#d1007a',1000],
- ['Forsikring',false,'#2a9d8f',0],['Sundhed',false,'#5bc0eb',200],['MobilePay',false,'#5a78ff',0],['Overførsler',false,'#8a8f98',0],['Andet',false,'#b0b5bd',0]
+ ['Forsikring',false,'#2a9d8f',0],['Sundhed',false,'#5bc0eb',200],['MobilePay',false,'#5a78ff',0],['Overførsler',false,'#8a8f98',0],['Andet',false,'#b0b5bd',0],['Diverse',false,'#6f7782',0]
 ].map(([n,inc,col,b])=>({n,inc,col,b}));
 const DEF_RULES=[
  ['Løn','/^løn|lønoverf|pensam a|velliv a/'],['Dagligvarer','netto'],['Dagligvarer','føtex'],['Dagligvarer','bilka'],['Dagligvarer','rema'],['Dagligvarer','lidl'],['Dagligvarer','/\\b(coop|kvickly|brugsen|superbrugsen|irma|meny|365discount|aldi|lovbjerg|spar|min købmand)\\b/'],
@@ -169,8 +181,22 @@ const DEF_RULES=[
  ['MobilePay','mobilepay'],['Overførsler','/overførsel|overført|egen konto/']
 ].map(([c,p])=>({c,p}));
 
-let S={tx:[],cats:DEF_CATS,rules:DEF_RULES,learned:{},lmeta:{},ver:0};let HIST=[],prevSnap=null;
-let db=null,uid=null,store='local';
+let S={tx:[],accounts:{},cats:DEF_CATS,rules:DEF_RULES,learned:{},lmeta:{},ver:0};let HIST=[],prevSnap=null;
+let db=null,uid=null,store='local',manualFileError=null,lastManualCategories=null;
+const MANUAL_FILE='ManuelleKategoriseringer.json';
+const REQUIRED_CATS=['Forbrug','Ferie','TakeAway','Diverse'];
+function migrateCategory(data,oldName,newName){let changed=false;
+  if(data.cats){const old=data.cats.find(c=>c.n===oldName),current=data.cats.find(c=>c.n===newName);if(old){if(current)data.cats=data.cats.filter(c=>c!==old);else old.n=newName;changed=true}}
+  for(const r of data.rules||[])if(r.c===oldName){r.c=newName;changed=true}
+  for(const k in data.learned||{})if(data.learned[k]===oldName){data.learned[k]=newName;changed=true}
+  for(const t of data.tx||[])if(t.c===oldName){t.c=newName;changed=true}
+  if(data.lmeta){if(data.lmeta[oldName]){data.lmeta[newName]=data.lmeta[newName]||data.lmeta[oldName];delete data.lmeta[oldName];changed=true}for(const m of Object.values(data.lmeta))if(m.c===oldName){m.c=newName;changed=true}}
+  return changed
+}
+function ensureCategories(data=S){let changed=migrateCategory(data,'Takeaway','TakeAway');if(!Array.isArray(data.cats)){data.cats=[];changed=true}
+  const valid=data.cats.filter(c=>c&&typeof c.n==='string'&&c.n.trim());if(valid.length!==data.cats.length){data.cats=valid;changed=true}
+  for(const n of REQUIRED_CATS)if(!data.cats.some(c=>c.n===n)){const def=DEF_CATS.find(c=>c.n===n);if(def){data.cats.push({...def});changed=true}}
+  return changed}
 
 // ---------- kategorisering ----------
 let compiled=[];
@@ -182,7 +208,8 @@ const catInfo=n=>S.cats.find(c=>c.n===n)||{n,inc:false,col:'#b0b5bd',b:0};
 // ---------- PDF-parsing ----------
 const AMT=/^[-−]?\d{1,3}(?:\.\d{3})*,\d{2}-?$/;
 const DT=/^\d{2}\.\d{2}(?:\.(?:\d{4}|\d{2}))?$/;
-const num=s=>{let neg=/^[-−]/.test(s)||/-$/.test(s);const v=+s.replace(/[-−]/g,'').replace(/\./g,'').replace(',','.');return neg?-v:v};
+const num=s=>{let neg=/^[-−]/.test(s)||/[-−]$/.test(s);const v=+s.replace(/[-−]/g,'').replace(/\./g,'').replace(',','.');return neg?-v:v};
+function amountValues(tokens){const values=[];for(let i=0;i<tokens.length;i++)if(AMT.test(tokens[i])){const sign=tokens[i+1];values.push(num(tokens[i]+(['-','−'].includes(sign)?sign:'')));if(['-','−','+'].includes(sign))i++}return values}
 async function pdfLines(buf){
   const pdf=await pdfjsLib.getDocument({data:buf,isEvalSupported:false}).promise;const out=[];
   for(let p=1;p<=pdf.numPages;p++){
@@ -191,7 +218,7 @@ async function pdfLines(buf){
     items.sort((a,b)=>b.y-a.y||a.x-b.x);const rows=[];
     for(const it of items){const r=rows.find(r=>Math.abs(r.y-it.y)<2.5);r?r.i.push(it):rows.push({y:it.y,i:[it]})}
     rows.sort((a,b)=>b.y-a.y);
-    for(const r of rows)out.push(r.i.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ').replace(/\s+/g,' ').replace(/([-−])\s+(\d)/g,'$1$2'));
+    for(const r of rows)out.push(r.i.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ').replace(/\s+/g,' '));
   }
   return out;
 }
@@ -199,30 +226,33 @@ const SALDO=/^(primo|ultimo|saldo|ny saldo|overført fra|overført til|transport
 function parseLines(lines,fname){
   const all=lines.join('\n');let year=null;
   const fy=[...all.matchAll(/\b\d{2}\.(\d{2})\.(\d{4})\b/g)].map(m=>+m[2]);
-  if(fy.length)year=Math.min(...fy);
-  const fm=fname.match(/(20\d{2})/);if(!year&&fm)year=+fm[1];
+  const period=all.match(/udskriftsperiode\s*:?\s*\d{2}\.\d{2}\.(\d{4})\s+til\s+\d{2}\.\d{2}\.\d{4}/i);
+  const periodYear=period?+period[1]:null,fm=fname.match(/(20\d{2})/),filenameYear=fm?+fm[1]:null;
+  year=periodYear||filenameYear||(fy.length?Math.min(...fy):null);
+  const filingYear=filenameYear||periodYear||(fy.length?Math.max(...fy):null);
   if(!year)year=new Date().getFullYear();
   const km=all.match(/(?:reg\.?\s*nr\.?|registreringsnr\.?)\s*:?\s*(\d{4})\D{0,30}?(?:konto\s*nr\.?|kontonummer)\s*:?\s*([\d -]{6,14}\d)/i)
     ||all.match(/(?:konto\s*nr\.?|kontonummer)\s*:?\s*(\d{4})[ -]+([\d -]{5,13}\d)/i)
     ||all.match(/(?:konto\s*nr\.?|kontonummer)\s*:?\s*()([\d -]{6,14}\d)/i);
-  const acct=km?((km[1]?km[1]+'-':'')+km[2].replace(/\D/g,'')):fname.replace(/\.pdf$/i,'');
+  const fmAcct=fname.match(/(?:^|\D)(\d{10,14})(?!\d)/);
+  const acct=km?((km[1]?km[1]+'-':'')+km[2].replace(/\D/g,'')):fmAcct?fmAcct[1]:fname.replace(/\.pdf$/i,'');
   const tx=[];let prev=null,lastM=null,cur=null;
   for(const raw of lines){
     const tok=raw.split(' ');
-    if(!DT.test(tok[0])){
+    const dateIndex=tok.findIndex((t,i)=>i<3&&DT.test(t));
+    if(dateIndex<0||(dateIndex>0&&SALDO.test(tok.slice(0,dateIndex).join(' ')))){
       // saldolinje uden dato, eller fortsættelse af tekst
-      if(SALDO.test(raw)&&AMT.test(tok[tok.length-1])){prev=num(tok[tok.length-1]);cur=null;continue}
+      const amounts=amountValues(tok);
+      if(SALDO.test(raw)&&amounts.length){prev=amounts[amounts.length-1];cur=null;continue}
       if(cur&&!tok.some(t=>AMT.test(t))&&raw.length<80&&!/side \d|kontoudtog|danske bank|^dato|^tekst/i.test(raw))cur.t+=' '+raw;
       else cur=null;
       continue;
     }
-    const d=tok.shift().split('.');const am=[];
-    while(tok.length&&AMT.test(tok[tok.length-1]))am.unshift(num(tok.pop()));
-    while(tok.length&&DT.test(tok[tok.length-1]))tok.pop(); // rentedato
-    while(tok.length&&DT.test(tok[0]))tok.shift();
-    const text=tok.join(' ').trim();
+    const d=tok[dateIndex].split('.');tok.splice(0,dateIndex+1);
+    const am=amountValues(tok),desc=tok.filter(t=>!DT.test(t)&&!AMT.test(t)&&!['-','−','+'].includes(t));
+    const text=desc.join(' ').trim();
     if(!am.length||!text){cur=null;continue}
-    if(SALDO.test(text)){prev=am[am.length-1];cur=null;continue}
+    if(/^(primo|ultimo|saldo|ny saldo|transport|indestående|saldo pr)/i.test(text)){prev=am[am.length-1];cur=null;continue}
     let a,s=null;
     if(am.length>=2){a=am[am.length-2];s=am[am.length-1];
       if(prev!=null&&Math.abs(Math.abs(s-prev)-Math.abs(a))<0.005)a=+(s-prev).toFixed(2);
@@ -232,70 +262,93 @@ function parseLines(lines,fname){
     lastM=m;
     cur={d:`${y}-${String(m).padStart(2,'0')}-${d[0]}`,t:text,a,s,k:acct,src:fname};tx.push(cur);
   }
-  return {tx,acct};
+  const years=tx.map(t=>+t.d.slice(0,4));
+  return {tx,acct,accountFound:!!km||!!fmAcct,year:filingYear||(years.length?Math.max(...years):null)};
 }
 const keyOf=t=>[t.k||'',t.d,t.t,t.a,t.s].join('|');
-const acc=t=>t.k||t.src||'?';
+const accountId=t=>t.k||t.src||'?';
+const accountEnabled=t=>S.accounts?.[accountId(t)]?.enabled!==false;
+const accountLabel=id=>S.accounts?.[id]?.name?.trim()||id;
+const acc=t=>accountLabel(accountId(t));
+function repairStatementYears(){const touched=new Set();let changed=false;
+  for(const t of S.tx){const m=(t.src||'').match(/^(20\d{2})-(\d{2})-\d{2}/);if(!m||!t.d)continue;
+    const year=+m[1]-(m[2]==='01'?1:0);if(+t.d.slice(0,4)===year)continue;
+    touched.add(t.d.slice(0,7));t.d=String(year)+t.d.slice(4);touched.add(t.d.slice(0,7));changed=true}
+  if(changed)S.tx.sort((a,b)=>a.d.localeCompare(b.d));return{changed,months:[...touched]}}
 // ---------- interne overførsler: samme dato, samme beløb, modsat fortegn, forskellige konti ----------
 let INT=new Map();
 function findInternal(){
   INT=new Map();const b=new Map();
-  S.tx.forEach((t,i)=>{if(t.nx||!t.a)return;const k=t.d+'|'+Math.abs(t.a).toFixed(2);if(!b.has(k))b.set(k,[]);b.get(k).push(i)});
+  S.tx.forEach((t,i)=>{if(!accountEnabled(t)||t.nx||!t.a)return;const k=t.d+'|'+Math.abs(t.a).toFixed(2);if(!b.has(k))b.set(k,[]);b.get(k).push(i)});
   for(const L of b.values()){if(L.length<2)continue;
     const neg=L.filter(i=>S.tx[i].a<0),pos=L.filter(i=>S.tx[i].a>0),used=new Set();
-    for(const n of neg){const p=pos.find(p=>!used.has(p)&&acc(S.tx[p])!==acc(S.tx[n]));if(p==null)continue;used.add(p);INT.set(n,p);INT.set(p,n)}}
+    for(const n of neg){const p=pos.find(p=>!used.has(p)&&accountId(S.tx[p])!==accountId(S.tx[n]));if(p==null)continue;used.add(p);INT.set(n,p);INT.set(p,n)}}
 }
 
 // ---------- lagring ----------
 const lsGet=()=>{try{return JSON.parse(localStorage.getItem('kontoregnskab')||'null')}catch(e){return null}};
 const lsSet=()=>{try{localStorage.setItem('kontoregnskab',JSON.stringify(S))}catch(e){}};
+function openHandleDb(){return new Promise((resolve,reject)=>{const request=indexedDB.open('kontoregnskab-handles',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('handles');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)})}
+async function loadRootHandle(){const fileDb=await openHandleDb();return new Promise((resolve,reject)=>{const transaction=fileDb.transaction('handles','readonly'),request=transaction.objectStore('handles').get('root');
+  request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);transaction.oncomplete=()=>fileDb.close();transaction.onerror=()=>{fileDb.close();reject(transaction.error)}})}
+async function readManualCategories(handle){let fileHandle;try{fileHandle=await handle.getFileHandle(MANUAL_FILE)}catch(e){if(e.name==='NotFoundError')return null;throw e}
+  const data=JSON.parse(await(await fileHandle.getFile()).text());if(!data||!data.categories||typeof data.categories!=='object'||Array.isArray(data.categories)||data.metadata&&(typeof data.metadata!=='object'||Array.isArray(data.metadata)))throw new Error('Filen med manuelle kategoriseringer har et ugyldigt format');return data}
+function persistManualCategories(){const categories=JSON.stringify(S.learned||{});if(categories===lastManualCategories)return;lastManualCategories=categories;
+  const contents=JSON.stringify({version:1,updatedAt:new Date().toISOString(),categories:S.learned||{},metadata:S.lmeta||{}},null,2);
+  const url=URL.createObjectURL(new Blob([contents],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download=MANUAL_FILE;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  setStatus('Download startet: '+MANUAL_FILE+' · browserens downloadmappe')}
+async function restoreManualCategories(){try{const handle=await loadRootHandle();if(!handle||await handle.queryPermission({mode:'readwrite'})!=='granted')return false;
+  const data=await readManualCategories(handle);if(data){S.learned=data.categories;S.lmeta=data.metadata||{};lastManualCategories=JSON.stringify(S.learned||{});lsSet();return true}return false
+  }catch(e){manualFileError='Kunne ikke indlæse '+MANUAL_FILE+': '+e.message;setStatus(manualFileError);return false}}
 const months=()=>[...new Set(S.tx.map(t=>t.d.slice(0,7)))].sort();
+const activeMonths=()=>[...new Set(S.tx.filter(accountEnabled).map(t=>t.d.slice(0,7)))].sort();
 let wq=Promise.resolve();
 function saveMonths(ms){lsSet();if(!db||!uid)return;const col=db.collection('data/users/'+uid);
   for(const m of ms){const tx=S.tx.filter(t=>t.d.startsWith(m));wq=wq.then(()=>tx.length?col.doc('m-'+m).set({tx}):col.doc('m-'+m).delete()).catch(e=>setStatus('Kunne ikke gemme: '+(e.code||e.message)))}}
-const snapS=()=>JSON.parse(JSON.stringify({cats:S.cats,rules:S.rules,learned:S.learned||{},lmeta:S.lmeta||{}}));
+const snapS=()=>JSON.parse(JSON.stringify({accounts:S.accounts||{},cats:S.cats,rules:S.rules}));
 const fmtT=ts=>new Date(ts).toLocaleString('da-DK',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 function diffS(a,b){if(!a)return 'Første version';const o=[];
+  const aa=a.accounts||{},ba=b.accounts||{};for(const id of new Set([...Object.keys(aa),...Object.keys(ba)])){const x=aa[id]||{},y=ba[id]||{};if((x.name||'')!==(y.name||'')||(x.enabled!==false)!==(y.enabled!==false))o.push(`konto ${id} ændret`)}
   const rk=r=>r.c+'|'+r.p,ra=new Set(a.rules.map(rk)),rb=new Set(b.rules.map(rk));
   const ar=[...rb].filter(x=>!ra.has(x)).length,dr=[...ra].filter(x=>!rb.has(x)).length;if(ar)o.push(`+${ar} regel`);if(dr)o.push(`−${dr} regel`);
-  const la=a.learned||{},lb=b.learned||{};let al=0,cl=0,dl=0;for(const k in lb){if(!(k in la))al++;else if(la[k]!==lb[k])cl++}for(const k in la)if(!(k in lb))dl++;
-  if(al)o.push(`+${al} manuel`);if(cl)o.push(`${cl} manuel ændret`);if(dl)o.push(`−${dl} manuel`);
   const ca=new Map(a.cats.map(c=>[c.n,c])),cb=new Map(b.cats.map(c=>[c.n,c]));
   for(const[n,c]of cb){const p=ca.get(n);if(!p)o.push(`+kategori ${n}`);else{if((+p.b||0)!==(+c.b||0))o.push(`budget ${n}: ${kr0(+p.b||0)} → ${kr0(+c.b||0)}`);if(p.inc!==c.inc||p.col!==c.col)o.push(`${n} ændret`)}}
   for(const n of ca.keys())if(!cb.has(n))o.push(`−kategori ${n}`);
   return o.join(' · ')}
 function stamp(v,ts){for(const r of S.rules)if(!r.v){r.v=v;r.ts=ts}for(const c of S.cats)if(!c.v){c.v=v;c.ts=ts}
-  S.lmeta=S.lmeta||{};for(const k in S.learned)if(!S.lmeta[k]||S.lmeta[k].c!==S.learned[k])S.lmeta[k]={c:S.learned[k],v,ts};for(const k in S.lmeta)if(!(k in S.learned))delete S.lmeta[k]}
+  S.lmeta=S.lmeta||{};for(const k in S.learned)if(!S.lmeta[k]||S.lmeta[k].c!==S.learned[k])S.lmeta[k]={c:S.learned[k],v,ts};for(const k in S.lmeta)if(!(k in S.learned))delete S.lmeta[k]
+}
 function saveSettings(note){
   const ts=Date.now(),v=(S.ver||0)+1;stamp(v,ts);const cur=snapS();const d=(note?note+(prevSnap?' · ':''):'')+(note&&!prevSnap?'':diffS(prevSnap,cur));
-  if(prevSnap&&!note&&!d){lsSet();return}
+  if(prevSnap&&!note&&!d){lsSet();persistManualCategories();return}
   S.ver=v;prevSnap=cur;const e={v,ts,d:d||'Ingen ændring',...cur};HIST.unshift(e);HIST=HIST.slice(0,200);
   try{localStorage.setItem('kontoregnskab-hist',JSON.stringify(HIST))}catch(x){}
-  lsSet();if(sel.v==='regler')rVers();if(!db||!uid)return;
+  lsSet();persistManualCategories();if(sel.v==='regler')rVers();if(!db||!uid)return;
   const sd=db.doc('data/users/'+uid+'/settings');
   wq=wq.then(()=>sd.set({...cur,ver:v})).then(()=>sd.collection('versions').doc('v'+String(v).padStart(6,'0')).set(e)).catch(x=>setStatus('Kunne ikke gemme: '+(x.code||x.message)))}
 function rVers(){
-  $('#vers').innerHTML=HIST.length?HIST.slice(0,60).map(h=>`<div class="ver"><b>v${h.v}</b><div><div>${esc(h.d)}</div><div class="vi">${fmtT(h.ts)} · ${h.rules.length} regler · ${Object.keys(h.learned||{}).length} manuelle · ${h.cats.length} kategorier</div></div>${h.v===S.ver?'<span class="vi">Aktuel</span>':`<button data-rv="${h.v}">Gendan</button>`}</div>`).join(''):'<p class="mut">Ingen versioner endnu.</p>'}
+  $('#vers').innerHTML=HIST.length?HIST.slice(0,60).map(h=>`<div class="ver"><b>v${h.v}</b><div><div>${esc(h.d)}</div><div class="vi">${fmtT(h.ts)} · ${h.rules.length} regler · ${h.cats.length} kategorier</div></div>${h.v===S.ver?'<span class="vi">Aktuel</span>':`<button data-rv="${h.v}">Gendan</button>`}</div>`).join(''):'<p class="mut">Ingen versioner endnu.</p>'}
 $('#vers').addEventListener('click',e=>{const v=+e.target.dataset.rv;if(!v)return;const h=HIST.find(x=>x.v===v);if(!h)return;
-  const c=JSON.parse(JSON.stringify(h));S.cats=c.cats;S.rules=c.rules;S.learned=c.learned||{};S.lmeta=c.lmeta||{};draft=null;compile();saveSettings('Gendannet v'+v);rRules();render()});
+  const c=JSON.parse(JSON.stringify(h));ensureCategories(c);S.accounts=c.accounts||{};S.cats=c.cats;S.rules=c.rules;draft=null;compile();saveSettings('Gendannet v'+v);rRules();render()});
 async function loadHist(){try{HIST=JSON.parse(localStorage.getItem('kontoregnskab-hist')||'[]')}catch(e){HIST=[]}
   if(db&&uid){try{const q=await db.doc('data/users/'+uid+'/settings').collection('versions').orderBy('v','desc').limit(200).get();if(!q.empty)HIST=q.docs.map(d=>d.data())}catch(e){}}
-  prevSnap=HIST[0]?{cats:HIST[0].cats,rules:HIST[0].rules,learned:HIST[0].learned||{},lmeta:HIST[0].lmeta||{}}:null;
+  prevSnap=HIST[0]?{accounts:HIST[0].accounts||{},cats:HIST[0].cats,rules:HIST[0].rules}:null;
   if(!HIST.length)saveSettings('Første version');if(sel.v==='regler')rVers()}
 async function load(){
-  const ls=lsGet();if(ls&&ls.tx)S={...S,...ls};S.learned=S.learned||{};S.lmeta=S.lmeta||{};compile();render();
+  const ls=lsGet();if(ls&&ls.tx)S={...S,...ls};S.accounts=S.accounts||{};S.learned=S.learned||{};S.lmeta=S.lmeta||{};lastManualCategories=JSON.stringify(S.learned);let yearRepair=repairStatementYears(),addedCategories=ensureCategories();if(addedCategories||yearRepair.changed)lsSet();compile();render();
   try{
     db=await claude.use('db');const u=await claude.use('user');uid=u?await u.id():null;
-    if(!db||!uid){db=null;loadHist();setStatus(ls?'Gemt i denne browser':'Klar – data gemmes i denne browser');return}
+    if(!db||!uid){db=null;await loadHist();await restoreManualCategories();setStatus(manualFileError||(ls?'Gemt i denne browser':'Klar – data gemmes i denne browser'));return}
     const t=setTimeout(()=>setStatus('Databasen svarer ikke – viser lokal kopi'),10000);
     const snap=await db.collection('data/users/'+uid).get();clearTimeout(t);
     if(snap.empty&&ls&&ls.tx.length){store='db';saveMonths(months());}
     else if(!snap.empty){const tx=[];let set=null;
       for(const d of snap.docs){const b=d.data();if(d.id==='settings')set=b;else if(d.id.startsWith('m-'))tx.push(...(b.tx||[]))}
-      S={tx:tx.sort((a,b)=>a.d.localeCompare(b.d)),cats:set?.cats||DEF_CATS,rules:set?.rules||DEF_RULES,learned:set?.learned||{},lmeta:set?.lmeta||{},ver:set?.ver||0};lsSet()}
-    await loadHist();store='db';setStatus(S.tx.length?S.tx.length+' posteringer · synkroniseret':'Klar – importér dit første kontoudtog');
+      S={tx:tx.sort((a,b)=>a.d.localeCompare(b.d)),accounts:set?.accounts||{},cats:set?.cats||DEF_CATS,rules:set?.rules||DEF_RULES,learned:Object.prototype.hasOwnProperty.call(ls||{},'learned')?ls.learned:set?.learned||{},lmeta:Object.prototype.hasOwnProperty.call(ls||{},'lmeta')?ls.lmeta:set?.lmeta||{},ver:set?.ver||0};lastManualCategories=JSON.stringify(S.learned);yearRepair=repairStatementYears();addedCategories=ensureCategories();lsSet();if(yearRepair.changed)saveMonths(yearRepair.months)}
+    await loadHist();store='db';await restoreManualCategories();if(addedCategories&&!REQUIRED_CATS.every(n=>prevSnap?.cats?.some(c=>c.n===n)))saveSettings('Standardkategorier tilføjet');setStatus(manualFileError||(S.tx.length?S.tx.length+' posteringer · synkroniseret':'Klar – importér dit første kontoudtog'));
     compile();render();
-  }catch(e){db=null;loadHist();setStatus('Gemt i denne browser')}
+  }catch(e){db=null;loadHist();setStatus(manualFileError||'Gemt i denne browser')}
 }
 function setStatus(s){$('#status').textContent=s}
 
@@ -318,24 +371,73 @@ async function importFiles(files){
   const ms=months();if(touched.size){sel.m=[...touched].sort().pop();}
   render();
 }
+async function sortInbox(){
+  if(!window.showDirectoryPicker){setStatus('Mappebaseret sortering understøttes ikke i denne browser');return}
+  if(!window.pdfjsLib){setStatus('PDF-biblioteket kunne ikke indlæses');return}
+  let root;
+  try{root=await window.showDirectoryPicker({mode:'readwrite'})}catch(e){if(e.name!=='AbortError')setStatus('Kunne ikke åbne rodmappen: '+e.message);return}
+  let inbox=null;
+  try{inbox=await root.getDirectoryHandle('Indbakke')}catch(e){if(e.name!=='NotFoundError'){setStatus('Kunne ikke åbne Indbakke: '+e.message);return}}
+  const inboxPdfs=[],rootPdfs=[],archivePdfs=[];
+  async function collect(dir,target){for await(const[name,entry]of dir.entries()){
+    if(entry.kind==='directory')await collect(entry,target);
+    else if(/\.pdf$/i.test(name))target.push({file:await entry.getFile(),source:dir,name});
+  }}
+  if(inbox)try{await collect(inbox,inboxPdfs)}catch(e){setStatus('Kunne ikke læse Indbakke: '+e.message);return}
+  const folders=[];
+  for await(const[name,handle]of root.entries()){
+    if(handle.kind==='directory'&&name!=='Indbakke')folders.push({name,handle,digits:name.replace(/\D/g,'')});
+    else if(handle.kind==='file'&&/\.pdf$/i.test(name))rootPdfs.push({file:await handle.getFile(),source:root,name});
+  }
+  try{for(const folder of folders)await collect(folder.handle,archivePdfs)}catch(e){setStatus('Kunne ikke læse kontomapperne: '+e.message);return}
+  if(!rootPdfs.length&&!inboxPdfs.length&&!archivePdfs.length){setStatus('Ingen PDF-filer i den valgte mappe, Indbakke eller kontomapperne');return}
+  async function availableName(dir,name){const dot=name.lastIndexOf('.'),stem=dot>0?name.slice(0,dot):name,ext=dot>0?name.slice(dot):'';
+    for(let i=1;i<1000;i++){const candidate=i===1?name:`${stem} (${i})${ext}`;
+      try{await dir.getFileHandle(candidate)}catch(e){if(e.name==='NotFoundError')return candidate;if(e.name!=='TypeMismatchError')throw e}
+    }
+    throw new Error('Kunne ikke finde et ledigt filnavn')
+  }
+  let moved=0;const sortedFiles=[];
+  for(const item of inboxPdfs){
+    try{
+      const lines=await pdfLines(new Uint8Array(await item.file.arrayBuffer()));
+      const{acct,accountFound,year}=parseLines(lines,item.name);
+      if(!accountFound||!year){log.unshift(`${item.name}: konto eller år kunne ikke bestemmes; blev i Indbakke`);continue}
+      const digits=acct.replace(/\D/g,''),tail=acct.split('-').at(-1).replace(/\D/g,'');
+      let folder=folders.find(f=>f.digits===digits);
+      if(!folder){const matches=folders.filter(f=>f.digits===tail);if(matches.length===1)folder=matches[0]}
+      if(!folder){log.unshift(`${item.name}: fandt ingen entydig konto-mappe for ${acct}; blev i Indbakke`);continue}
+      const yearDir=await folder.handle.getDirectoryHandle(String(year),{create:true});
+      const targetName=await availableName(yearDir,item.name);
+      const writableFile=await yearDir.getFileHandle(targetName,{create:true});
+      try{const writable=await writableFile.createWritable();await writable.write(item.file);await writable.close();await item.source.removeEntry(item.name)}
+      catch(e){try{await yearDir.removeEntry(targetName)}catch(x){}throw e}
+      moved++;sortedFiles.push(item.file);log.unshift(`${item.name} → ${folder.name}/${year}/${targetName}`);
+    }catch(e){log.unshift(`${item.name}: sortering fejlede – ${e.message}; blev i Indbakke`)}
+  }
+  const filesToImport=[...new Set([...rootPdfs,...inboxPdfs,...archivePdfs,...sortedFiles].map(x=>x.file))];
+  if(filesToImport.length)await importFiles(filesToImport);
+  setStatus(moved?`${moved} PDF${moved===1?'':'er'} sorteret · ${S.tx.length} posteringer`:`${S.tx.length} posteringer i alt`);
+}
 $('#file').addEventListener('change',e=>{importFiles([...e.target.files]);e.target.value=''});
+$('#folderImport').addEventListener('click',sortInbox);
 document.addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('over')});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('over')});
 document.addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');const f=[...e.dataTransfer.files].filter(f=>/pdf$/i.test(f.name));if(f.length)importFiles(f)});
 
 // ---------- visning ----------
-const sel={m:null,v:'oversigt',q:'',pm:'',pc:'',uc:false,pi:'vis'};
+const sel={m:null,v:'oversigt',q:'',pm:'',pc:'',uc:false,pi:'skjul',sort:'d',sortDir:-1,absSort:false};
 function tabs(){document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===sel.v));
-  ['oversigt','poster','maaned','regler','import'].forEach(v=>$('#v-'+v).hidden=v!==sel.v)}
+  ['oversigt','poster','maaned','konti','regler','import'].forEach(v=>$('#v-'+v).hidden=v!==sel.v)}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;sel.v=b.dataset.v;tabs();render()});
 
 function render(){
   findInternal();
-  const ms=months();if(!sel.m||!ms.includes(sel.m))sel.m=ms[ms.length-1]||null;
+  const ms=activeMonths();if(!sel.m||!ms.includes(sel.m))sel.m=ms[ms.length-1]||null;
   $('#mSel').innerHTML=ms.slice().reverse().map(m=>`<option value="${m}"${m===sel.m?' selected':''}>${mLabel(m)}</option>`).join('');
-  if(sel.v==='oversigt')rOver();if(sel.v==='poster')rPost();if(sel.v==='maaned')rMonth();if(sel.v==='regler')rRules();
+  if(sel.v==='oversigt')rOver();if(sel.v==='poster')rPost();if(sel.v==='maaned')rMonth();if(sel.v==='konti')rAccounts();if(sel.v==='regler')rRules();
 }
-function sums(m){const r={};for(const[i,t]of S.tx.entries())if(t.d.startsWith(m)&&!INT.has(i)){const c=catOf(t);r[c]=(r[c]||0)+t.a}return r}
+function sums(m){const r={};for(const[i,t]of S.tx.entries())if(accountEnabled(t)&&t.d.startsWith(m)&&!INT.has(i)){const c=catOf(t);r[c]=(r[c]||0)+t.a}return r}
 function rOver(){
   if(!sel.m){$('#kpis').innerHTML='';$('#bars').innerHTML='<div class="empty"><h2>Ingen data endnu</h2><p class="mut">Importér et kontoudtog fra e-Boks (gem som PDF) med knappen øverst, eller træk filen ind på siden.</p></div>';return}
   const s=sums(sel.m);let inc=0,exp=0;for(const[c,v]of Object.entries(s)){if(c==='Overførsler')continue;if(catInfo(c).inc)inc+=v;else exp-=v}
@@ -353,13 +455,18 @@ function rOver(){
 }
 $('#mSel').addEventListener('change',e=>{sel.m=e.target.value;render()});
 
-function catOpts(v){return S.cats.map(c=>`<option${c.n===v?' selected':''}>${esc(c.n)}</option>`).join('')}
+function catOpts(v){return S.cats.slice().sort((a,b)=>a.n.localeCompare(b.n,'da',{sensitivity:'base'})).map(c=>`<option${c.n===v?' selected':''}>${esc(c.n)}</option>`).join('')}
+function setPostSort(key){if(sel.sort===key)sel.sortDir*=-1;else{sel.sort=key;sel.sortDir=key==='d'?-1:1}rPost()}
 function rPost(){
-  const ms=months();
+  const ms=activeMonths();
   $('#pm').innerHTML='<option value="">Alle måneder</option>'+ms.slice().reverse().map(m=>`<option value="${m}"${m===sel.pm?' selected':''}>${mLabel(m)}</option>`).join('');
   $('#pc').innerHTML='<option value="">Alle kategorier</option>'+catOpts(sel.pc);if(!sel.pc)$('#pc').value='';
+  $('#psort').value=sel.sort;$('#psortdir').textContent=sel.sortDir===1?'Stigende':'Faldende';$('#psortabs').checked=sel.absSort;
+  document.querySelectorAll('.sort-head').forEach(b=>{const active=b.dataset.sort===sel.sort;b.textContent=b.dataset.label+(active?(sel.sortDir===1?' ▲':' ▼'):'');b.setAttribute('aria-pressed',String(active))});
   const q=sel.q.toLowerCase();
-  const L=S.tx.map((t,i)=>({t,i,c:catOf(t)})).filter(({t,i,c})=>(!sel.pm||t.d.startsWith(sel.pm))&&(!sel.pc||c===sel.pc)&&(!q||t.t.toLowerCase().includes(q))&&(!sel.uc||(c==='Andet'&&!t.c))&&(sel.pi==='vis'||(sel.pi==='kun')===INT.has(i))).reverse();
+  const L=S.tx.map((t,i)=>({t,i,c:catOf(t)})).filter(({t,i,c})=>accountEnabled(t)&&(!sel.pm||t.d.startsWith(sel.pm))&&(!sel.pc||c===sel.pc)&&(!q||t.t.toLowerCase().includes(q))&&(!sel.uc||(c==='Andet'&&!t.c))&&(sel.pi==='vis'||(sel.pi==='kun')===INT.has(i)));
+  const cmpText=(a,b)=>a.localeCompare(b,'da',{sensitivity:'base'});
+  L.sort((x,y)=>{let cmp=0;switch(sel.sort){case'k':cmp=cmpText(acc(x.t),acc(y.t));break;case't':cmp=cmpText(x.t.t,y.t.t);break;case'c':cmp=cmpText(x.c,y.c);break;case'a':cmp=(sel.absSort?Math.abs(x.t.a):x.t.a)-(sel.absSort?Math.abs(y.t.a):y.t.a);break;case's':if(x.t.s==null||y.t.s==null)return x.t.s==null?(y.t.s==null?y.i-x.i:1):-1;cmp=(sel.absSort?Math.abs(x.t.s):x.t.s)-(sel.absSort?Math.abs(y.t.s):y.t.s);break;default:cmp=x.t.d.localeCompare(y.t.d)}return cmp*sel.sortDir||y.i-x.i});
   $('#pSum').textContent=`${L.length} posteringer · sum ${kr(L.reduce((a,x)=>a+(INT.has(x.i)?0:x.t.a),0))} kr. (ekskl. interne) · ${INT.size/2} interne par i alt`;
   $('#ptb').innerHTML=L.slice(0,500).map(({t,i,c})=>{const p=INT.get(i);return `<tr${p!=null?' class="int"':''}><td class="num">${esc(t.d.split('-').reverse().join('.'))}</td><td class="mut" style="white-space:nowrap;font-size:13px">${esc(acc(t))}</td>
    <td>${esc(t.t)}${p!=null?`<div class="tag">Intern ↔ ${esc(acc(S.tx[p]))} · ${esc(S.tx[p].t)} <button class="lnk" data-nx="${i}">Ikke intern</button></div>`:''}${t.nx?`<div class="tag off">Udelukket fra matching <button class="lnk" data-rx="${i}">Fortryd</button></div>`:''}</td>
@@ -381,10 +488,14 @@ let qt;$('#q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{
 $('#pm').addEventListener('change',e=>{sel.pm=e.target.value;rPost()});
 $('#pc').addEventListener('change',e=>{sel.pc=e.target.value;rPost()});
 $('#pi').addEventListener('change',e=>{sel.pi=e.target.value;rPost()});
+$('#psort').addEventListener('change',e=>{sel.sort=e.target.value;sel.sortDir=sel.sort==='d'?-1:1;rPost()});
+$('#psortdir').addEventListener('click',()=>{sel.sortDir*=-1;rPost()});
+$('#psortabs').addEventListener('change',e=>{sel.absSort=e.target.checked;rPost()});
+$('#v-poster thead').addEventListener('click',e=>{const b=e.target.closest('.sort-head');if(b)setPostSort(b.dataset.sort)});
 $('#ucOnly').addEventListener('click',e=>{sel.uc=!sel.uc;e.target.setAttribute('aria-pressed',sel.uc);e.target.classList.toggle('pri',sel.uc);rPost()});
 
 function rMonth(){
-  const ms=months().slice(-12);if(!ms.length){$('#mt').innerHTML='<tr><td class="mut">Ingen data.</td></tr>';return}
+  const ms=activeMonths().slice(-12);if(!ms.length){$('#mt').innerHTML='<tr><td class="mut">Ingen data.</td></tr>';return}
   const S2=ms.map(sums);const cats=S.cats.filter(c=>S2.some(s=>s[c.n]));
   const tot=(f)=>ms.map((m,i)=>Object.entries(S2[i]).filter(([c])=>c!=='Overførsler'&&f(catInfo(c))).reduce((a,[,v])=>a+v,0));
   const ti=tot(c=>c.inc),te=tot(c=>!c.inc);
@@ -399,20 +510,31 @@ function rMonth(){
 let draft=null;
 function ruleTest(p){p=(p||'').trim();if(!p)return{n:0};const m=p.match(/^\/(.*)\/([a-z]*)$/s);let f;
   if(m){try{const re=new RegExp(m[1],m[2].includes('i')?m[2]:m[2]+'i');f=x=>re.test(x)}catch(e){return{bad:true}}}else{const s=p.toLowerCase();f=x=>x.includes(s)}
-  return{n:S.tx.filter(t=>f(t.t.toLowerCase())).length}}
+  return{n:S.tx.filter(t=>accountEnabled(t)&&f(t.t.toLowerCase())).length}}
 const ruleInfo=(r,m)=>m.bad?'<span class="neg">Ugyldig regex</span>':`${m.n} match${r.v?` · v${r.v}`:' · ny'}`;
+function rAccounts(){
+  const ids=[...new Set(S.tx.map(accountId).filter(id=>id!=='?'))].sort();
+  $('#accounts').innerHTML=ids.length?ids.map(id=>{const a=S.accounts[id]||{};return `<div class="account-row"><span>${esc(id)}</span><input data-account="${esc(id)}" data-k="name" value="${esc(a.name||'')}" placeholder="Kontonavn" aria-label="Navn på konto ${esc(id)}"><label class="mut"><input type="checkbox" data-account="${esc(id)}" data-k="enabled"${a.enabled!==false?' checked':''}> Brug konto</label></div>`}).join(''):'<p class="mut">Importer et kontoudtog for at se konti.</p>';
+}
 function rRules(){
-  $('#cats').innerHTML=S.cats.map((c,i)=>`<div class="cat"><input type="color" value="${esc(c.col)}" data-k="col" data-i="${i}" aria-label="Farve"><span>${esc(c.n)}</span>
+  const catRows=S.cats.map((c,i)=>({c,i})).sort((a,b)=>a.c.n.localeCompare(b.c.n,'da',{sensitivity:'base'}));
+  $('#cats').innerHTML=catRows.map(({c,i})=>`<div class="cat"><input type="color" value="${esc(c.col)}" data-k="col" data-i="${i}" aria-label="Farve"><input data-k="name" data-i="${i}" value="${esc(c.n)}" aria-label="Navn på kategori ${esc(c.n)}">
    <input type="number" inputmode="decimal" value="${+c.b||''}" placeholder="Budget" data-k="b" data-i="${i}" aria-label="Budget ${esc(c.n)}">
    <label class="mut"><input type="checkbox" data-k="inc" data-i="${i}"${c.inc?' checked':''} style="min-height:auto"> Indtægt</label>
    <button class="x" data-del="${i}" aria-label="Slet ${esc(c.n)}">×</button></div>`).join('');
   if(!draft)draft=S.rules.map(r=>({...r}));
-  const LE=Object.entries(S.learned||{}).sort((a,b)=>a[0].localeCompare(b[0]));
+  const LE=Object.entries(S.learned||{}).sort((a,b)=>a[0].localeCompare(b[0],'da',{sensitivity:'base'}));
   $('#learned').innerHTML=LE.length?LE.map(([k,c])=>{const m=(S.lmeta||{})[k];return `<div class="rl"><span>${esc(k)}</span><select data-lk="${esc(k)}">${catOpts(c)}</select><span class="vi">${m?'v'+m.v+' · '+new Date(m.ts).toLocaleDateString('da-DK'):''}</span><button class="x" data-ld="${esc(k)}" aria-label="Glem">×</button></div>`}).join(''):'<p class="mut">Ingen endnu.</p>';
   $('#rules').innerHTML=draft.map((r,i)=>{const m=ruleTest(r.p);return `<div class="rl"><select data-ri="${i}" data-k="c">${catOpts(r.c)}</select><input data-ri="${i}" data-k="p" value="${esc(r.p)}" aria-label="Mønster"${m.bad?' class="bad"':''}><span class="vi" id="rc${i}">${ruleInfo(r,m)}</span><button class="x" data-rd="${i}" aria-label="Slet regel">×</button></div>`}).join('');
   rVers();
 }
+$('#accounts').addEventListener('change',e=>{const id=e.target.dataset.account,k=e.target.dataset.k;if(!id||!['name','enabled'].includes(k))return;
+  const a={name:'',enabled:true,...(S.accounts[id]||{})};a[k]=k==='enabled'?e.target.checked:e.target.value.trim();S.accounts[id]=a;saveSettings();render()});
 $('#cats').addEventListener('change',e=>{const i=e.target.dataset.i;if(i==null)return;const c=S.cats[+i],k=e.target.dataset.k;
+  if(k==='name'){const old=c.n,n=e.target.value.trim();if(!n||S.cats.some((x,j)=>j!==+i&&x.n.toLocaleLowerCase('da')===n.toLocaleLowerCase('da'))){e.target.value=old;setStatus('Kategorinavnet skal være unikt og må ikke være tomt');return}
+    c.n=n;S.tx.forEach(t=>{if(t.c===old)t.c=n});S.rules.forEach(r=>{if(r.c===old)r.c=n});if(draft)draft.forEach(r=>{if(r.c===old){r.c=n;delete r.v}});
+    for(const key in S.learned)if(S.learned[key]===old)S.learned[key]=n;for(const meta of Object.values(S.lmeta||{}))if(meta.c===old)meta.c=n;
+    compile();saveSettings();saveMonths(months());render();return}
   c[k]=k==='inc'?e.target.checked:k==='b'?Math.abs(+e.target.value||0):e.target.value;saveSettings()});
 $('#cats').addEventListener('click',e=>{const i=e.target.dataset.del;if(i==null)return;const n=S.cats[+i].n;S.cats.splice(+i,1);
   S.tx.forEach(t=>{if(t.c===n)delete t.c});S.rules=S.rules.filter(r=>r.c!==n);for(const k in S.learned)if(S.learned[k]===n)delete S.learned[k];draft=null;compile();saveSettings();saveMonths(months());rRules()});
