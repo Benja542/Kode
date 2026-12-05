@@ -1,0 +1,5 @@
+bin/
+obj/
+app/
+*.csproj.user
+Kontoudskrifter/

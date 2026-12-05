@@ -5,6 +5,22 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Kontoregnskab (Debug)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build KontoUdtog desktop (Debug)",
+            "program": "${workspaceFolder}/KontoUdtog/Desktop/bin/Debug/net10.0-windows/KontoUdtogDesktop.dll",
+            "args": [
+                "--data-directory",
+                "${workspaceFolder}/KontoUdtog",
+                "--import-directory",
+                "${workspaceFolder}/KontoUdtog/Kontoudskrifter"
+            ],
+            "cwd": "${workspaceFolder}/KontoUdtog/Desktop",
+            "console": "internalConsole",
+            "stopAtEntry": false
+        },
+        {
             "type": "editor-browser",
             "request": "launch",
             "name": "Open index.html",
